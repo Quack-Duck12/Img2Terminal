@@ -1,5 +1,156 @@
-#include <stdio.h>
 
-int main(void){
-    printf("Hello World\n");
+#define PRINT_CHAR "█" // "█" "▀"
+
+#include <stdlib.h>
+#include <stdio.h>
+#include <stdint.h>
+
+#include "duck_console.h"
+
+#define STB_IMAGE_IMPLEMENTATION
+#include "stb_image.h"
+#define STB_IMAGE_RESIZE_IMPLEMENTATION
+#include "stb_image_resize2.h"
+
+#ifdef _WIN32
+    #define WIN32_LEAN_AND_MEAN
+    #include <windows.h>
+#else
+    #include <sys/ioctl.h>
+    #include <unistd.h>
+#endif
+
+typedef struct{
+    unsigned char red;
+    unsigned char green;
+    unsigned char blue;
+} Color;
+
+typedef struct {
+    int columns;
+    int rows;
+} TerminalSize;
+
+int getTerminalSize(TerminalSize *size) {
+    if (!size) return 0;
+
+#ifdef _WIN32
+
+    SetConsoleOutputCP(CP_UTF8);
+    SetConsoleCP(CP_UTF8);
+
+    CONSOLE_SCREEN_BUFFER_INFO info;
+    HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+
+    if (!GetConsoleScreenBufferInfo(output, &info))
+        return 0;
+
+    size->columns = info.srWindow.Right - info.srWindow.Left + 1;
+    size->rows = info.srWindow.Bottom - info.srWindow.Top + 1;
+
+#else
+    struct winsize ws;
+
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == -1)
+        return 0;
+
+    size->columns = ws.ws_col;
+    size->rows = ws.ws_row;
+#endif
+
+    return size->columns > 0 && size->rows > 0;
+}
+
+int main(int argc, char *argv[]) {
+
+    if (argc != 2) {
+        printError("Please follow proper syntax: .\\Img2Terminal <filepath>", 1);
+    }
+
+    TerminalSize terminal;
+    const char *inputImgPath = argv[1];
+    int width, height, channels;
+
+    if (!getTerminalSize(&terminal)) {
+        printError("Could not determine terminal size.", 1);
+    }
+
+    unsigned char *imageBuffer = stbi_load(
+        inputImgPath,
+        &width,
+        &height,
+        &channels,
+        3
+    );
+
+    if (!imageBuffer) {
+        fprintf(stderr, "Failed to load image: %s\n", inputImgPath);
+        printError(stbi_failure_reason(), 1);
+    }
+
+    printLog("Image & Terminal loaded successfully!");
+
+    #ifdef _DEBUG
+        printf("Path: %s\n", inputImgPath);
+        printf("Width: %d\n", width);
+        printf("Height: %d\n", height);
+        printf("Original channels: %d\n", channels);
+        printf("Loaded channels: 3 (RGB)\n");
+
+        printf("Terminal Size: %dx%d\n", terminal.rows, terminal.columns);
+    #endif
+
+    // Approximate terminal character width / height.
+    // Adjust this if your terminal font has different proportions.
+    float charAspectRatio = 0.5f;
+
+    int maxWidth = terminal.columns;
+    int maxHeight = terminal.rows * 2;
+
+    float scaleX = (float)maxWidth / width;
+    float scaleY = (float)(maxHeight * charAspectRatio) / height;
+
+    float scale = scaleX < scaleY ? scaleX : scaleY;
+
+    int resizedWidth = (int)(width * scale);
+    int resizedHeight = (int)(height * scale);
+
+    // Half-block rendering works best with an even image height.
+    resizedHeight -= resizedHeight % 2;
+
+    unsigned char *resizedImageBuffer = stbir_resize_uint8_srgb(
+        imageBuffer,
+        width,
+        height,
+        0,              // Automatic input stride
+        NULL,           // Allocate output buffer
+        resizedWidth,
+        resizedHeight,
+        0,              // Automatic output stride
+        STBIR_RGB
+    );
+
+    if (!resizedImageBuffer) { printError("Image resizing failed.", 1); }
+    stbi_image_free(imageBuffer);
+
+    printf("\033[2J\033[H");
+    for(int y = 0; y < resizedHeight; y++){
+        for(int x = 0; x < resizedWidth; x++){
+
+            int pixelIndex = (y * resizedWidth + x) * 3;
+            Color currentPixel = {
+                .red = resizedImageBuffer[pixelIndex],
+                .green = resizedImageBuffer[pixelIndex + 1],
+                .blue = resizedImageBuffer[pixelIndex + 2],
+            };
+
+            printf("\033[38;2;%d;%d;%dm%s", currentPixel.red, currentPixel.green, currentPixel.blue, PRINT_CHAR);
+        }
+        printf("\n");
+    }
+    printf("\033[0m\n");
+    fflush(stdout);
+
+    free(resizedImageBuffer);
+    return EXIT_SUCCESS;
 }

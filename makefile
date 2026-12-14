@@ -2,7 +2,7 @@
 # ========================
 # Project configuration
 # ========================
-TARGET_BASE := main
+TARGET_BASE := Img2Terminal
 CC  := gcc
 CXX := g++
 
@@ -181,7 +181,7 @@ build-info:
 $(TARGET): $(OBJECTS) | $(BIN_DIR)
 	@$(BLANK_CMD)
 	@echo Linking...
-	$(LINKER) $(OBJECTS) $(LDFLAGS) -o "$@"
+	$(LINKER) $(OBJECTS) $(LDFLAGS) -lm -o "$@"
 	@echo Done: $@
 
 # ========================

@@ -108,6 +108,7 @@ $RECYCLE.BIN/
 logs/
 temp/
 tmp/
+*temp*
 
 # ========================
 # Environment and secrets
