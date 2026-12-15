@@ -62,6 +62,9 @@ int getTerminalSize(TerminalSize *size) {
 
 int main(int argc, char *argv[]) {
 
+    // Reset terminal colors if the user presses Ctrl+C
+    resetColorsOnCtrlC();
+
     if (argc != 2) {
         printError("Please follow proper syntax: .\\Img2Terminal <filepath>", 1);
     }
@@ -146,8 +149,10 @@ int main(int argc, char *argv[]) {
     for(int y = 0; y < resizedHeight; y += 2){
         for(int i = 0; i < spaceWidth; i++){ printf(" "); }
         for(int x = 0; x < resizedWidth; x++){
+
             int topIndex = (y * resizedWidth + x) * 3;
             int bottomIndex = ((y + 1) * resizedWidth + x) * 3;
+
             Color topPixel = {
                 .red = resizedImageBuffer[topIndex],
                 .green = resizedImageBuffer[topIndex + 1],
@@ -158,6 +163,7 @@ int main(int argc, char *argv[]) {
                 .green = resizedImageBuffer[bottomIndex + 1],
                 .blue = resizedImageBuffer[bottomIndex + 2],
             };
+            
             // Foreground = top pixel, background = bottom pixel
             printf("\033[38;2;%d;%d;%dm\033[48;2;%d;%d;%dm%s",
                    topPixel.red, topPixel.green, topPixel.blue,
