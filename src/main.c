@@ -1,5 +1,4 @@
-
-#define PRINT_CHAR "█" // "█" "▀"
+#define PRINT_CHAR "▀" // "█" "▀"
 
 #include <stdlib.h>
 #include <stdio.h>
@@ -104,19 +103,29 @@ int main(int argc, char *argv[]) {
     // Adjust this if your terminal font has different proportions.
     float charAspectRatio = 0.5f;
 
+    // Each character cell holds 2 vertical pixels (half block), so one
+    // pixel's height / width = 1 / (2 * charAspectRatio). It is 1.0 (square)
+    // when charAspectRatio is 0.5.
+    float pixelAspect = 1.0f / (2.0f * charAspectRatio);
+
     int maxWidth = terminal.columns;
-    int maxHeight = terminal.rows * 2;
+    int maxHeight = (terminal.rows - 1) * 2; // keep one row free for the prompt
 
     float scaleX = (float)maxWidth / width;
-    float scaleY = (float)(maxHeight * charAspectRatio) / height;
+    float scaleY = (float)(maxHeight * pixelAspect) / height;
 
     float scale = scaleX < scaleY ? scaleX : scaleY;
 
     int resizedWidth = (int)(width * scale);
-    int resizedHeight = (int)(height * scale);
+    int resizedHeight = (int)(height * scale / pixelAspect);
+
+    if (resizedWidth < 1) resizedWidth = 1;
+    if (resizedHeight < 2) resizedHeight = 2;
 
     // Half-block rendering works best with an even image height.
     resizedHeight -= resizedHeight % 2;
+
+    int spaceWidth = (terminal.columns - resizedWidth) / 2;
 
     unsigned char *resizedImageBuffer = stbir_resize_uint8_srgb(
         imageBuffer,
@@ -134,21 +143,30 @@ int main(int argc, char *argv[]) {
     stbi_image_free(imageBuffer);
 
     printf("\033[2J\033[H");
-    for(int y = 0; y < resizedHeight; y++){
+    for(int y = 0; y < resizedHeight; y += 2){
+        for(int i = 0; i < spaceWidth; i++){ printf(" "); }
         for(int x = 0; x < resizedWidth; x++){
-
-            int pixelIndex = (y * resizedWidth + x) * 3;
-            Color currentPixel = {
-                .red = resizedImageBuffer[pixelIndex],
-                .green = resizedImageBuffer[pixelIndex + 1],
-                .blue = resizedImageBuffer[pixelIndex + 2],
+            int topIndex = (y * resizedWidth + x) * 3;
+            int bottomIndex = ((y + 1) * resizedWidth + x) * 3;
+            Color topPixel = {
+                .red = resizedImageBuffer[topIndex],
+                .green = resizedImageBuffer[topIndex + 1],
+                .blue = resizedImageBuffer[topIndex + 2],
             };
-
-            printf("\033[38;2;%d;%d;%dm%s", currentPixel.red, currentPixel.green, currentPixel.blue, PRINT_CHAR);
+            Color bottomPixel = {
+                .red = resizedImageBuffer[bottomIndex],
+                .green = resizedImageBuffer[bottomIndex + 1],
+                .blue = resizedImageBuffer[bottomIndex + 2],
+            };
+            // Foreground = top pixel, background = bottom pixel
+            printf("\033[38;2;%d;%d;%dm\033[48;2;%d;%d;%dm%s",
+                   topPixel.red, topPixel.green, topPixel.blue,
+                   bottomPixel.red, bottomPixel.green, bottomPixel.blue,
+                   PRINT_CHAR);
         }
-        printf("\n");
+        printf("\033[0m\n");
     }
-    printf("\033[0m\n");
+    printf("\033[0m");
     fflush(stdout);
 
     free(resizedImageBuffer);
