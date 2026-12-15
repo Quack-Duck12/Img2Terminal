@@ -1,5 +1,7 @@
 #define PRINT_CHAR "▀" // "█" "▀"
 
+#define BYTESIZE_PER_TERMINAL_CELL 41
+
 #include <stdlib.h>
 #include <stdio.h>
 #include <stdint.h>
@@ -145,7 +147,7 @@ int main(int argc, char *argv[]) {
     if (!resizedImageBuffer) { printError("Image resizing failed.", 1); }
     stbi_image_free(imageBuffer);
 
-    size_t bufferSize = (size_t)(resizedHeight / 2) * (spaceWidth + (size_t)resizedWidth * 39 + 5) + 1;
+    size_t bufferSize = (size_t)(resizedHeight / 2) * (spaceWidth + (size_t)resizedWidth * BYTESIZE_PER_TERMINAL_CELL + 5) + 1;
     unsigned char* writeBuffer = malloc(bufferSize);
 
     if(!writeBuffer) { printError("Error Allocating Buffer Space", 1); }
@@ -172,7 +174,7 @@ int main(int argc, char *argv[]) {
             };
             
             // Foreground = top pixel, background = bottom pixel
-            ptr += sprintf((char*)ptr, "\033[38;2;%d;%d;%dm\033[48;2;%d;%d;%dm%s",
+            ptr += sprintf((char*)ptr, "\033[38;2;%03d;%03d;%03dm\033[48;2;%03d;%03d;%03dm%s",
                    topPixel.red, topPixel.green, topPixel.blue,
                    bottomPixel.red, bottomPixel.green, bottomPixel.blue,
                    PRINT_CHAR);
