@@ -145,10 +145,17 @@ int main(int argc, char *argv[]) {
     if (!resizedImageBuffer) { printError("Image resizing failed.", 1); }
     stbi_image_free(imageBuffer);
 
+    size_t bufferSize = (size_t)(resizedHeight / 2) * (spaceWidth + (size_t)resizedWidth * 39 + 5) + 1;
+    unsigned char* writeBuffer = malloc(bufferSize);
+
+    if(!writeBuffer) { printError("Error Allocating Buffer Space", 1); }
+
+    unsigned char *ptr = writeBuffer;
+
     printf("\033[2J\033[H");
     for(int y = 0; y < resizedHeight; y += 2){
-        for(int i = 0; i < spaceWidth; i++){ printf(" "); }
-        for(int x = 0; x < resizedWidth; x++){
+        for(int i = 0; i < spaceWidth; i++){ *ptr++ = ' '; }
+        for(int x = 0; x < resizedWidth; x++){  
 
             int topIndex = (y * resizedWidth + x) * 3;
             int bottomIndex = ((y + 1) * resizedWidth + x) * 3;
@@ -165,16 +172,19 @@ int main(int argc, char *argv[]) {
             };
             
             // Foreground = top pixel, background = bottom pixel
-            printf("\033[38;2;%d;%d;%dm\033[48;2;%d;%d;%dm%s",
+            ptr += sprintf((char*)ptr, "\033[38;2;%d;%d;%dm\033[48;2;%d;%d;%dm%s",
                    topPixel.red, topPixel.green, topPixel.blue,
                    bottomPixel.red, bottomPixel.green, bottomPixel.blue,
                    PRINT_CHAR);
         }
-        printf("\033[0m\n");
+        ptr += sprintf((char*)ptr, "\033[0m\n");
     }
-    printf("\033[0m");
+    free(resizedImageBuffer);
+    *ptr = '\0';
+    printf("\033[2J\033[H%s\033[0m", writeBuffer);
     fflush(stdout);
 
-    free(resizedImageBuffer);
+    free(writeBuffer);
+    
     return EXIT_SUCCESS;
 }
