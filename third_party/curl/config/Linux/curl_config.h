@@ -8,6 +8,7 @@
 #ifndef HEADER_CURL_CONFIG_VENDORED_H
 #define HEADER_CURL_CONFIG_VENDORED_H
 
+#define _GNU_SOURCE 1
 #define CURL_OS "x86_64-pc-linux-gnu"
 #define CURL_EXTERN_SYMBOL __attribute__((__visibility__("default")))
 
