@@ -62,6 +62,12 @@ static inline int downloadFile(const char* url, CurlResponse* response){
     curl_easy_setopt(curlHandle, CURLOPT_WRITEFUNCTION, curlWriteData);
     curl_easy_setopt(curlHandle, CURLOPT_WRITEDATA, response);
 
+    curl_easy_setopt(curlHandle, CURLOPT_FOLLOWLOCATION, 1L);
+    curl_easy_setopt(curlHandle, CURLOPT_FAILONERROR, 1L);
+    // curl_easy_setopt(curlHandle, CURLOPT_USERAGENT, "Img2Terminal/0.1");
+    curl_easy_setopt(curlHandle, CURLOPT_TIMEOUT, 30L);
+    curl_easy_setopt(curlHandle, CURLOPT_MAXFILESIZE, 50L*1024*1024);
+
     CURLcode result = curl_easy_perform(curlHandle);
 
     if(result != CURLE_OK){

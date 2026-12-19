@@ -32,7 +32,7 @@ int main(int argc, char *argv[]) {
 
     TerminalSize terminal;
     const char *inputImgPath = argv[1];
-    int width = 0, height = 0, channels = 0;
+    int width = 0, height = 0, channels = 3;
     unsigned char *imageBuffer = {0};
 
     if (!getTerminalSize(&terminal)) {
@@ -60,6 +60,7 @@ int main(int argc, char *argv[]) {
         }
 
         endCurl();
+        free(onlineImage.data);
     }
     else{
         imageBuffer = stbi_load(
@@ -138,7 +139,6 @@ int main(int argc, char *argv[]) {
 
     unsigned char *ptr = writeBuffer;
 
-    printf("\033[2J\033[H");
     for(int y = 0; y < resizedHeight; y += 2){
         for(int i = 0; i < spaceWidth; i++){ *ptr++ = ' '; }
         for(int x = 0; x < resizedWidth; x++){  
