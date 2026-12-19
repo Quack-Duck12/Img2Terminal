@@ -7,6 +7,8 @@
 #include <stdint.h>
 
 #include "duck_console.h"
+#include "my_easy_curl.h"
+#include "my_string_lib.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
@@ -30,19 +32,44 @@ int main(int argc, char *argv[]) {
 
     TerminalSize terminal;
     const char *inputImgPath = argv[1];
-    int width, height, channels;
+    int width = 0, height = 0, channels = 0;
+    unsigned char *imageBuffer = {0};
 
     if (!getTerminalSize(&terminal)) {
         printError("Could not determine terminal size.", 1);
     }
 
-    unsigned char *imageBuffer = stbi_load(
-        inputImgPath,
-        &width,
-        &height,
-        &channels,
-        3
-    );
+    if(StrStartsWith(inputImgPath, "http")){
+
+        startCurl();
+
+        CurlResponse onlineImage = {0};
+
+        if(downloadFile(inputImgPath, &onlineImage)){
+            imageBuffer = stbi_load_from_memory(
+                onlineImage.data,
+                (int)onlineImage.size,
+                &width,
+                &height,
+                &channels,
+                0
+            );
+        }
+        else{
+            printError("Failure in Downloading Image From Online Link", 1);
+        }
+
+        endCurl();
+    }
+    else{
+        imageBuffer = stbi_load(
+            inputImgPath,
+            &width,
+            &height,
+            &channels,
+            3
+        );
+    }
 
     if (!imageBuffer) {
         fprintf(stderr, "Failed to load image: %s\n", inputImgPath);
