@@ -8,6 +8,8 @@ build/
 dist/
 out/
 
+include/libcurl/*
+
 # Compiled binaries
 *.o
 *.obj

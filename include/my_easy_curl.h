@@ -15,10 +15,27 @@
 #define MAX_DOWNLOAD_BYTES (50L * 1024 * 1024)
 #endif
 
+// Width of the download bar in characters (shrinks on narrow terminals).
+#ifndef PROGRESS_BAR_WIDTH
+#define PROGRESS_BAR_WIDTH 30
+#endif
+
+// The bar is drawn on stderr, so only show it when stderr is a real terminal.
+#ifdef _WIN32
+    #define STDERR_IS_TTY (_isatty(_fileno(stderr)))
+#else
+    #define STDERR_IS_TTY (isatty(STDERR_FILENO))
+#endif
+
 typedef struct{
     unsigned char* data;
     size_t size;
 } CurlResponse;
+
+typedef struct{
+    int barWidth;
+    int lastStep;   // what we last drew (percent, or 64 KB steps), so we only redraw on change
+} ProgressState;
 
 static CURL* curlHandle = NULL;
 
@@ -44,6 +61,51 @@ static inline size_t curlWriteData(void* contents, size_t size, size_t nmemb, vo
     response->size += bytes;
 
     return bytes;
+}
+
+static inline int curlProgress(void* userData, curl_off_t dlTotal, curl_off_t dlNow, curl_off_t ulTotal, curl_off_t ulNow){
+    (void)ulTotal;
+    (void)ulNow;
+
+    ProgressState* progress = (ProgressState*)userData;
+    double nowMB = (double)dlNow / (1024.0 * 1024.0);
+
+    if(dlTotal > 0){
+        int percent = (int)(dlNow * 100 / dlTotal);
+        if(percent > 100){ percent = 100; }
+
+        if(percent == progress->lastStep){ return 0; }
+        progress->lastStep = percent;
+
+        int filled = percent * progress->barWidth / 100;
+
+        fprintf(stderr, "\r\033[KDownloading [");
+        for(int i = 0; i < progress->barWidth; i++){
+            fputs(i < filled ? "█" : "░", stderr);
+        }
+        fprintf(stderr, "] %3d%%  %.1f / %.1f MB", percent, nowMB, (double)dlTotal / (1024.0 * 1024.0));
+    }
+    else{
+        // No size yet (headers haven't arrived) or the server never sends one.
+        // Wait for real data, then show a spinner instead of a percentage.
+        if(dlNow == 0){ return 0; }
+
+        static const char spinner[] = "|/-\\";
+
+        int step = (int)(dlNow / (64 * 1024));
+        if(step == progress->lastStep){ return 0; }
+        progress->lastStep = step;
+
+        fprintf(stderr, "\r\033[KDownloading %c  %.1f MB", spinner[step % 4], nowMB);
+    }
+
+    fflush(stderr);
+    return 0;   // returning non-zero would abort the transfer
+}
+
+static inline void clearProgressLine(void){
+    fputs("\r\033[K", stderr);
+    fflush(stderr);
 }
 
 static inline void startCurl(){
@@ -89,7 +151,9 @@ static inline const char* findCaBundle(void){
 // Returns 1 on success, 0 on failure (the reason is printed to stderr).
 // On success the caller owns response->data and must free() it.
 // On failure the buffer has already been freed.
-static inline int downloadFile(const char* url, CurlResponse* response){
+// showProgressBar: pass 1 to draw the loading bar (it is still skipped when
+// stderr isn't a terminal), or 0 to download silently.
+static inline int downloadFile(const char* url, CurlResponse* response, int showProgressBar){
     if(!checkCurlHandle()){
         handleMissingCurlHandler();
         return 0;
@@ -111,6 +175,27 @@ static inline int downloadFile(const char* url, CurlResponse* response){
     curl_easy_setopt(curlHandle, CURLOPT_TIMEOUT, 30L);
     curl_easy_setopt(curlHandle, CURLOPT_MAXFILESIZE, (long)MAX_DOWNLOAD_BYTES);
 
+    // Loading bar (skipped when stderr isn't a terminal, so pipes and logs stay clean)
+    showProgressBar = showProgressBar && STDERR_IS_TTY;
+    ProgressState progress = { PROGRESS_BAR_WIDTH, -1 };
+
+    if(showProgressBar){
+        TerminalSize terminal;
+
+        // "Downloading [" + "] 100%  000.0 / 000.0 MB" is about 40 characters around the bar
+        if(getTerminalSize(&terminal) && terminal.columns - 40 < progress.barWidth){
+            progress.barWidth = terminal.columns - 40;
+        }
+        if(progress.barWidth < 10){ progress.barWidth = 10; }
+
+        curl_easy_setopt(curlHandle, CURLOPT_NOPROGRESS, 0L);
+        curl_easy_setopt(curlHandle, CURLOPT_XFERINFOFUNCTION, curlProgress);
+        curl_easy_setopt(curlHandle, CURLOPT_XFERINFODATA, &progress);
+    }
+    else{
+        curl_easy_setopt(curlHandle, CURLOPT_NOPROGRESS, 1L);
+    }
+
 #ifndef _WIN32
     const char* caBundle = findCaBundle();
 
@@ -123,6 +208,8 @@ static inline int downloadFile(const char* url, CurlResponse* response){
 #endif
 
     CURLcode result = curl_easy_perform(curlHandle);
+
+    if(showProgressBar){ clearProgressLine(); }
 
     if(result != CURLE_OK){
         // Don't exit here: free the buffer first, main decides what to do next.

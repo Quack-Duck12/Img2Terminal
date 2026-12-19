@@ -45,7 +45,7 @@ int main(int argc, char *argv[]) {
 
         CurlResponse onlineImage = {0};
 
-        if(downloadFile(inputImgPath, &onlineImage)){
+        if(downloadFile(inputImgPath, &onlineImage, 1)){
             imageBuffer = stbi_load_from_memory(
                 onlineImage.data,
                 (int)onlineImage.size,
